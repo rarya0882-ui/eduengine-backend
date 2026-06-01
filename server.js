@@ -45,7 +45,7 @@ Output ONLY valid JSON. No extra text. Format:
 }
 
 async function callGemini(userApiKey, prompt) {
-  // ✅ Fixed model name – use gemini-1.5-pro (stable) or gemini-2.0-flash-exp
+  // ✅ Fixed model name – use gemini-1.5-pro (stable) or gemini-3.1-flash-exp
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-pro:generateContent?key=${userApiKey}`;
   
   const response = await fetch(url, {
