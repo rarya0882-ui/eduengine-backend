@@ -2,20 +2,22 @@ import express from 'express';
 import cors from 'cors';
 
 const app = express();
-app.use(cors());
+
+// Explicit CORS for Vercel (fixes preflight redirects)
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type']
+}));
+app.options('*', cors());
+
 app.use(express.json({ limit: '10mb' }));
 
 const PORT = process.env.PORT || 3000;
 
-// ---------- MASTER PROMPT (lives here) ----------
 function buildMasterPrompt(user) {
-  const {
-    teacher, eduLevel, subject, problemCount,
-    difficulty, topic, details
-  } = user;
-
+  const { teacher, eduLevel, subject, problemCount, difficulty, topic, details } = user;
   const count = Math.min(30, Math.max(5, parseInt(problemCount) || 6));
-
   return `You are EduEngine AI. Generate an RPG-style interactive quiz in strict JSON format.
 
 CONTEXT:
@@ -42,9 +44,9 @@ Output ONLY valid JSON. No extra text. Format:
 }`;
 }
 
-// ---------- Call Gemini with USER's API key ----------
 async function callGemini(userApiKey, prompt) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${userApiKey}`;
+  // ✅ Fixed model name – use gemini-1.5-pro (stable) or gemini-2.0-flash-exp
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-pro:generateContent?key=${userApiKey}`;
   
   const response = await fetch(url, {
     method: 'POST',
@@ -64,7 +66,6 @@ async function callGemini(userApiKey, prompt) {
   const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!raw) throw new Error('Empty response from Gemini');
 
-  // Extract JSON (strip markdown)
   let jsonStr = raw.trim();
   const match = jsonStr.match(/```json\s*([\s\S]*?)\s*```/i) || jsonStr.match(/```\s*([\s\S]*?)\s*```/i);
   if (match) jsonStr = match[1];
@@ -76,7 +77,6 @@ async function callGemini(userApiKey, prompt) {
   const parsed = JSON.parse(jsonStr);
   if (!parsed.gameData || !Array.isArray(parsed.gameData)) throw new Error('Invalid gameData array');
   
-  // Basic validation
   for (let i = 0; i < parsed.gameData.length; i++) {
     const s = parsed.gameData[i];
     if (!s.story || !s.question || !Array.isArray(s.choices) || s.choices.length !== 4 || !s.correct)
@@ -88,7 +88,6 @@ async function callGemini(userApiKey, prompt) {
   return parsed.gameData;
 }
 
-// ---------- API Endpoint ----------
 app.post('/generate-game', async (req, res) => {
   try {
     const { apiKey, teacher, eduLevel, subject, problemCount, difficulty, materialTopic, materialDetails } = req.body;
